@@ -912,11 +912,15 @@ def zeige_type1(ergebnisse: Dict):
     display(HTML(html))
 
 
-# --- 4b. Gage R&R (ANOVA-Methode, AIAG-konform) ---
+# --- 4b. Gage R&R (ANOVA-Methode, %GRR-Grenzwerte nach AIAG) ---
 
 def analysiere_gage_rr(daten: pd.DataFrame) -> Dict:
     """
-    AIAG-konforme Gage R&R Analyse (ANOVA-Methode).
+    Gage R&R Analyse (ANOVA-Methode, %GRR-Grenzwerte nach AIAG).
+
+    Pragmatisch vereinfachtes Setup (1 Messung je Person und Wurf statt
+    2-3 Wiederholungen je Zelle); die Repeatability wird im Kurs zusätzlich
+    über die Type-1-Studie geschätzt.
 
     daten: DataFrame mit Spalten:
         - 'Wurf_ID': Auftreffpunkt-Nr.  (=Teil)
@@ -976,18 +980,21 @@ def analysiere_gage_rr(daten: pd.DataFrame) -> Dict:
     else:
         # Ohne Interaktionsterm: Residual enthält Repeatability + Interaktion
         ms_interact = 0
+    # Prüfgröße für Person und Teil: Beide Mittelquadrate enthalten diesen Fehleranteil,
+    # er muss abgezogen werden. Ohne Interaktionsterm ist das der Rest.
+    ms_fehler = ms_interact if _hat_interaktion else ms_residual
 
     # Varianzkomponenten (negative auf 0 setzen)
     var_repeatability = max(0, ms_residual)
     var_interact = max(0, (ms_interact - ms_residual) / n_wiederholungen) \
         if ms_interact > 0 else 0
-    var_reproducibility = max(0, (ms_person - ms_interact) / (n_teile * n_wiederholungen))
-    var_teil = max(0, (ms_teil - ms_interact) / (n_personen * n_wiederholungen))
+    var_reproducibility = max(0, (ms_person - ms_fehler) / (n_teile * n_wiederholungen))
+    var_teil = max(0, (ms_teil - ms_fehler) / (n_personen * n_wiederholungen))
 
     var_grr = var_repeatability + var_reproducibility + var_interact
     var_total = var_teil + var_grr
 
-    # %GRR auf σ-Basis (AIAG-konform)
+    # %GRR auf σ-Basis (Grenzwerte nach AIAG)
     sigma_grr = np.sqrt(var_grr) if var_grr > 0 else 0
     sigma_total = np.sqrt(var_total) if var_total > 0 else 0
     pct_grr = (sigma_grr / sigma_total * 100) if sigma_total > 0 else 0
@@ -1287,8 +1294,10 @@ def generiere_versuchsplan(
         design_typ = f"2^({k}-1) halbfraktionell ({2**(k-1)} Runs)"
         konfundierung = _berechne_konfundierung(k, 1)
     elif design == "viertel":
-        if k < 4:
-            print("⚠️ Viertelfraktionell braucht ≥4 Faktoren. Nutze vollfaktoriell.")
+        # Mit 4 Faktoren blieben 4 Würfe für 4 Effekte und den Mittelwert: zwei Faktoren
+        # würden immer gemeinsam verstellt.
+        if k < 5:
+            print("⚠️ Viertelfraktionell braucht ≥5 Faktoren. Nutze vollfaktoriell.")
             design_coded = np.array(list(_product([-1, 1], repeat=k)))
             design_typ = f"2^{k} vollfaktoriell ({2**k} Runs)"
         else:
@@ -2074,8 +2083,10 @@ def koeffizienten_tabelle(modell) -> str:
         {rows}
     </table>
     <p style="font-size:0.9em; color:{GRAY};">
-        Positiver Koeffizient: Faktor erhöht die Wurfweite (Low→High).
-        Negativer Koeffizient: Faktor verringert die Wurfweite.
+        Positiver Koeffizient: Faktor erhöht die Wurfweite, negativer verringert sie.
+        Der Koeffizient gilt pro kodierter Einheit &ndash; der Wechsel Low&rarr;High
+        (&minus;1&rarr;+1) bewirkt das <strong>Doppelte</strong> des Koeffizienten
+        (= klassischer DoE-Effekt).
     </p>"""
 
 
@@ -2116,7 +2127,9 @@ def berechne_press_r2(modell) -> Dict:
     press_residuals = resid[valide] / (1.0 - h[valide])
     press = float(np.sum(press_residuals ** 2))
 
-    y = np.asarray(modell.model.endog, dtype=float)
+    # SS_total konsistent auf denselben Punkten wie PRESS berechnen —
+    # sonst wird R²_pred bei uebersprungenen Hebelpunkten zu optimistisch.
+    y = np.asarray(modell.model.endog, dtype=float)[valide]
     ss_tot = float(np.sum((y - np.mean(y)) ** 2))
     if ss_tot <= 0:
         return {"berechenbar": False, "grund": "SS_total = 0"}
@@ -2827,6 +2840,17 @@ def _erweitere_pi_mit_msa(pi_low: float, pi_high: float, mu: float,
     wenig) enthaltene Streuung des Messsystems. Halbbreite_neu² =
     Halbbreite_alt² + (t·σ_MSA)². Liefert das ursprüngliche PI zurück, wenn
     σ_MSA fehlt oder ≤ 0 ist.
+
+    GRENZEN dieser Annahme (bewusste Vereinfachung, konservativ):
+    Die DoE-Messwerte wurden mit demselben Messsystem erhoben — die
+    Repeatability steckt daher bereits in den Residuen und wird hier
+    teilweise DOPPELT gezählt. Sauber begründbar ist die Erweiterung vor
+    allem für die Reproduzierbarkeits-Komponente, wenn im DoE eine einzige
+    Person gemessen hat, bei Konfirmation/Abnahme aber mehrere Personen
+    messen. Folge: Die erweiterten PIs sind tendenziell zu BREIT — die
+    Konfirmation fällt eher zu milde als zu streng aus. Für eine exakte
+    Zerlegung müsste man σ_GRR in Repeatability/Reproducibility trennen
+    und nur den fehlenden Anteil addieren.
     """
     if sigma_msa is None:
         return float(pi_low), float(pi_high)
@@ -2936,14 +2960,32 @@ def optimiere_einstellungen(modell, zielweite: float,
         "mittelwert": Minimiere |ŷ - Ziel|  (nur Accuracy)
         "varianz":    Minimiere σ²(x)        (nur Precision/Robustheit)
         "dual":       Minimiere (ŷ - Ziel)² + λ · σ²(x)  (beides)
+
+    Gesucht wird nur im getesteten Bereich (kodiert -1 bis +1). Treffen mehrere
+    Einstellungen die Zielweite gleich gut, gewinnt die, bei der alle Faktoren
+    ähnlich weit von der Mitte weg sind, danach die nächste an der Mitte.
     """
     fn = modell._faktor_namen
 
+    # Koeffizient und Spalten je Term ("A:B" → Spalten A und B). Die Suche braucht
+    # Hunderte Vorhersagen; über modell.predict dauerte sie mehrere Sekunden.
+    terme = [(float(beta), [] if name == "Intercept" else name.split(":"))
+             for name, beta in modell.params.items()]
+
     def _predict_at(x_coded):
-        """Vorhersage an einem Punkt (patsy berechnet Interaktionen selbst)."""
-        return float(modell.predict(_basis_praediktoren(modell, x_coded)).values[0])
+        """Vorhersage an einem Punkt."""
+        basis = _basis_praediktoren(modell, x_coded).iloc[0]
+        return float(sum(beta * np.prod([basis[s] for s in spalten]) for beta, spalten in terme))
 
     def objective(x_coded):
+        # Kleine Zuschläge machen die Lösung eindeutig. Der erste zählt mehr: Aus den
+        # Mittelpunkten kennt das Modell nur die Krümmung aller Faktoren zusammen. Sind
+        # alle ähnlich weit verstellt, stimmt sie; ist es nur einer, liegt die Prognose
+        # um mehrere cm daneben.
+        q = np.square(x_coded)
+        return _verlust(x_coded) + 0.1 * float(np.sum((q - q.mean()) ** 2)) + 1e-3 * float(q.sum())
+
+    def _verlust(x_coded):
         pred = _predict_at(x_coded)
         mean_loss = (pred - zielweite) ** 2
         var_loss = _transmitted_variance(x_coded, modell, sigma_setting,
@@ -2960,9 +3002,10 @@ def optimiere_einstellungen(modell, zielweite: float,
 
     # Startpunkt: Mittelwert (kodiert = 0)
     x0 = np.zeros(len(fn))
-    bounds = [(-1.2, 1.2)] * len(fn)
+    bounds = [(-1.0, 1.0)] * len(fn)
 
-    result = optimize.minimize(objective, x0, method="L-BFGS-B", bounds=bounds)
+    result = optimize.minimize(objective, x0, method="L-BFGS-B", bounds=bounds,
+                               options={"ftol": 1e-13, "gtol": 1e-8, "maxiter": 500})
     optimal_coded = result.x
 
     # Rück-Dekodierung in Originalwerte
@@ -3208,28 +3251,39 @@ def zeige_regressionsformel(modell, faktoren: List[Dict]):
 def prognostiziere(modell, faktoren: List[Dict],
                    werte: Dict[str, float],
                    sigma_setting: float = 0.1,
-                   sigma_msa: Optional[float] = None) -> Dict:
+                   sigma_msa: Optional[float] = None,
+                   werte_sind_kodiert: Optional[bool] = None) -> Dict:
     """
     Prognosetool: Vorhersage für beliebige Faktoreinstellungen.
 
-    werte: Dict mit Faktornamen als Keys und kodierten Werten (-1 bis +1)
-           ODER Originalwerten (werden automatisch kodiert wenn |Wert| > 1.5).
+    werte: Dict mit Faktornamen als Keys.
+    werte_sind_kodiert: True = Werte sind kodiert (-1…+1), False = Werte sind
+        Originalwerte (werden immer kodiert). None (Default) = Heuristik:
+        |Wert| > 1.5 wird als Originalwert interpretiert. ACHTUNG: Die
+        Heuristik ist mehrdeutig für Faktoren mit kleinem Originalbereich
+        (z.B. Ballposition 0–5 cm: Eingabe 1 würde als kodiert gelesen!).
+        Aufrufer, die die Skala kennen, sollten sie explizit angeben —
+        das Notebook-Prognosetool übergibt werte_sind_kodiert=False.
     sigma_msa: optionale Mess-/Reproduzierbarkeits-σ (cm) aus MEASURE; weitet
         das Vorhersageintervall, wenn das DoE diese Streuung nicht abgedeckt hat.
     """
     fn = modell._faktor_namen
 
-    # Werte-Vektor aufbauen und ggf. auto-kodieren
+    # Werte-Vektor aufbauen und ggf. kodieren
     x_coded = np.zeros(len(fn))
     for i, f in enumerate(faktoren):
         if i >= len(fn):
             break
         val = werte.get(f["name"], 0.0)
-        # Auto-Kodierung: wenn der Wert außerhalb [-1.5, 1.5] liegt,
-        # ist es wahrscheinlich ein Originalwert
         center = (f["low"] + f["high"]) / 2
         half_range = (f["high"] - f["low"]) / 2
-        if half_range > 0 and abs(val) > 1.5:
+        if werte_sind_kodiert is True:
+            x_coded[i] = val
+        elif werte_sind_kodiert is False:
+            x_coded[i] = (val - center) / half_range if half_range > 0 else 0.0
+        elif half_range > 0 and abs(val) > 1.5:
+            # Heuristik (nur wenn Skala nicht angegeben): großer Betrag
+            # → wahrscheinlich Originalwert
             x_coded[i] = (val - center) / half_range
         else:
             x_coded[i] = val
@@ -3559,7 +3613,15 @@ def analysiere_konfirmation(wuerfe: np.ndarray, vorhersage: float,
         ci_quelle = "PI (CI nicht übergeben)"
     else:
         ci_low_eff, ci_high_eff = float(ci_low), float(ci_high)
-        ci_quelle = "CI"
+        # Das CI gilt für den wahren Mittelwert. Der Mittelwert aus n Würfen streut selbst
+        # noch, dieser Anteil kommt dazu. Ohne ihn hieße es bei richtigem Modell in rund
+        # jedem vierten Fall „Mittelwert verschoben“ statt in jedem zwanzigsten.
+        halb_ci = (ci_high_eff - ci_low_eff) / 2.0
+        halb_pi = (float(pi_high) - float(pi_low)) / 2.0
+        mitte = (ci_low_eff + ci_high_eff) / 2.0
+        halb = float(np.sqrt(halb_ci ** 2 + max(0.0, halb_pi ** 2 - halb_ci ** 2) / max(n, 1)))
+        ci_low_eff, ci_high_eff = mitte - halb, mitte + halb
+        ci_quelle = "CI, erweitert um die Streuung des Mittelwerts"
     in_ci = bool(ci_low_eff <= mu <= ci_high_eff)
 
     # (b) Anteil Einzelwürfe im Vorhersageintervall (Streuungs-Check)
