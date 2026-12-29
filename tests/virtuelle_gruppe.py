@@ -37,7 +37,7 @@ PROFILES: Dict[str, Profile] = {
 
 
 # Three factors with helper.py-compatible dicts. These are the factors the
-# notebook exposes (Winkel/Spannung/Ballposition) mapped onto statapult keys.
+# simulator in catapult/ knows; its model predates the classic five settings.
 FAKTOREN_KATALOG: List[Dict] = [
     {"name": "Abzugswinkel",       "einheit": "Grad", "low": 140, "high": 165,
      "centerpoint_moeglich": True, "_statapult_key": "abzugswinkel"},

@@ -8,9 +8,10 @@ from .cells import code, colab_code, factor_def_cell, md, phase_export_cell
 # DEFINE, damit Min/Max-Vermessung und die Projektbeschreibung schon auf die
 # benannten Faktoren zugreifen können.
 FACTOR_DEFAULTS = [
-    dict(n=1, name="Winkel",       unit="Grad", low=30.0, high=45.0),
-    dict(n=2, name="Spannung",     unit="cm",   low=5.0,  high=15.0),
-    dict(n=3, name="Ballposition", unit="cm",   low=0.0,  high=5.0),
+    # Klassisches Six-Sigma-Katapult, Stufen wie im KONZEPT; fest bleiben Stopp 3 und Becher 6.
+    dict(n=1, name="Abzugswinkel",  unit="Grad", low=160.0, high=180.0),
+    dict(n=2, name="Turmposition",  unit="Pos.", low=2.0,   high=4.0),
+    dict(n=3, name="Hakenposition", unit="Pos.", low=2.0,   high=4.0),
     dict(n=4, optional=True,
          optional_hint="optional – leer lassen wenn nur 3 Faktoren",
          no_factor_msg="Kein 4. Faktor definiert (3-Faktor-Design)"),
@@ -69,9 +70,9 @@ In der Define-Phase beschreibt ihr zunächst euer Katapult, vermesst dessen Reic
 
 _DEFINE_06A_FAKTOREN_INTRO = r"""## Schritt 1 – Faktoren definieren
 
-Welche **Einstellungen** lassen sich an eurem Katapult verändern? Tragt Name, Einheit und die beiden geplanten Stufen (Low/High) ein. Diese Faktoren werden gleich für die Min/Max-Vermessung und später in ANALYZE für den Versuchsplan verwendet.
+Euer Katapult hat fünf **Einstellungen**: Abzugswinkel, Stopp-, Turm-, Haken- und Becherposition. Wählt mindestens drei als Faktoren, darunter den Abzugswinkel. Die übrigen bleiben fest. Tragt Name, Einheit und die beiden geplanten Stufen (Low/High) ein. Diese Faktoren werden gleich für die Min/Max-Vermessung und später in ANALYZE für den Versuchsplan verwendet.
 
-> **Stetig vs. zweistufig:** Wenn der Faktor frei einstellbar ist (z.B. Winkel, Spannung), `centerpoint` auf `True` lassen. Bei nur zwei festen Positionen auf `False`."""
+> **Stetig vs. zweistufig:** Lässt sich die Mitte zwischen Low und High einstellen (Abzugswinkel, oder Turm 2 und 4 mit Mitte 3), `centerpoint` auf `True` lassen. Bei benachbarten Bohrungen (z.B. Stopp 2 und 3) auf `False`."""
 
 _DEFINE_06B_FAKTOREN_UEBERNEHMEN = r"""_faktoren_neu = [faktor1, faktor2, faktor3]
 try:

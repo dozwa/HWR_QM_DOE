@@ -112,7 +112,7 @@ _IMPROVE_62_PROGNOSETOOL = r"""### 🔮 Prognosetool
 
 Nutzt das Regressionsmodell, um für **beliebige Faktoreinstellungen** die Wurfweite vorherzusagen.
 
-- Tragt eure gewünschten Werte in **Originaleinheiten** ein (z.B. Winkel in Grad)
+- Tragt eure gewünschten Werte in **Originaleinheiten** ein (z.B. Abzugswinkel in Grad)
 - Den zugehörigen **kodierten Wert** zeigt das Label neben dem Eingabefeld live an
 - Die Kodierungstabelle findet ihr in der Formel-Anzeige oben"""
 

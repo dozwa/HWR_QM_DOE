@@ -277,7 +277,7 @@ _ANALYZE_46_DETAILS_STYLE_MARGIN_10PX_0_PA = r"""<details style="margin:10px 0; 
 <div style="margin-top:8px; padding:8px; font-size:0.95em;">
 Ein Interaktionseffekt bedeutet, dass die Wirkung von Faktor A davon abhängt, auf welcher Stufe Faktor B steht. Ohne den Haupteffekt A im Modell wäre die Interaktion nicht korrekt interpretierbar. Deshalb bleibt Faktor A im Modell, auch wenn er allein nicht signifikant ist.
 
-**Beispiel:** Wenn die Interaktion "Winkel × Spannung" signifikant ist (p < 0,05), bleiben sowohl "Winkel" als auch "Spannung" im Modell – auch wenn einer der beiden Haupteffekte allein p > 0,05 hat.
+**Beispiel:** Wenn die Interaktion "Abzugswinkel × Turmposition" signifikant ist (p < 0,05), bleiben sowohl "Abzugswinkel" als auch "Turmposition" im Modell – auch wenn einer der beiden Haupteffekte allein p > 0,05 hat.
 </div>
 </details>"""
 
