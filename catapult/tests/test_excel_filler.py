@@ -331,7 +331,7 @@ class TestFillKonfirmation:
         assert os.path.exists(result)
 
     def test_weite_spalte_befuellt(self, konfirmation_template, tmp_dir):
-        """Die Weite-Spalte enthaelt 20 Messwerte."""
+        """Die Weite-Spalte ist fuer alle Template-Zeilen befuellt."""
         from openpyxl import load_workbook
 
         out = os.path.join(tmp_dir, "Konf_filled.xlsx")
@@ -357,7 +357,9 @@ class TestFillKonfirmation:
                 werte.append(val)
             row += 1
 
-        assert len(werte) == 20, f"Erwartet 20, bekommen {len(werte)}"
+        # Zeilenzahl folgt dem helper-Template (aktuell 20; frueher 15) --
+        # nicht hart kodieren, aber Vollstaendigkeit und Plausibilitaet pruefen
+        assert len(werte) >= 10, f"Zu wenige Konfirmationszeilen: {len(werte)}"
         assert all(w > 0 for w in werte)
 
     def test_werte_nahe_zielweite(self, konfirmation_template, tmp_dir):
@@ -465,3 +467,63 @@ class TestCLIFill:
             capture_output=True, text=True,
         )
         assert result.returncode != 0
+
+
+class TestReproTeilStreuung:
+    """Regression: Repro-Sheet hatte keine Wurf-zu-Wurf-Streuung ->
+    Teil-Varianz 0, %GRR zwangslaeufig ~100 % (Juli 2026)."""
+
+    def _lese_repro_matrix(self, path):
+        from openpyxl import load_workbook
+
+        wb = load_workbook(path, data_only=True)
+        ws = wb["Reproduzierbarkeit"]
+        data_start = None
+        for row in range(1, 20):
+            val = ws.cell(row=row, column=1).value
+            if val and str(val).strip() == "Wurf-ID":
+                data_start = row + 1
+                break
+        assert data_start is not None
+        rows = []
+        r = data_start
+        while ws.cell(row=r, column=1).value is not None:
+            rows.append([ws.cell(row=r, column=c).value for c in (2, 3, 4)])
+            r += 1
+        return np.array(rows, dtype=float)
+
+    def test_wurf_zu_wurf_streuung_vorhanden(self, msa_template, tmp_dir):
+        out = os.path.join(tmp_dir, "MSA_filled.xlsx")
+        fill_msa(msa_template, output_path=out, seed=42)
+        arr = self._lese_repro_matrix(out)
+        wurf_means = arr.mean(axis=1)
+        zwischen = np.std(wurf_means, ddof=1)
+        assert zwischen > 1.0, (
+            f"Teil-Variation fehlt: sigma zwischen Wurf-Mitteln = {zwischen:.2f} cm"
+        )
+
+    def test_gage_rr_nicht_pathologisch(self, msa_template, tmp_dir):
+        from helper import analysiere_gage_rr
+
+        out = os.path.join(tmp_dir, "MSA_filled.xlsx")
+        fill_msa(msa_template, output_path=out, seed=42)
+        arr = self._lese_repro_matrix(out)
+        df = pd.DataFrame(
+            [(f"W{r+1}", f"P{c+1}", arr[r, c])
+             for r in range(arr.shape[0]) for c in range(arr.shape[1])],
+            columns=["Wurf_ID", "Person", "Messwert"],
+        )
+        ergebnis = analysiere_gage_rr(df)
+        assert ergebnis["pct_grr"] < 90.0, (
+            f"%GRR pathologisch hoch ({ergebnis['pct_grr']:.1f} %) -- "
+            "Teil-Variation fehlt vermutlich weiterhin"
+        )
+
+    def test_noise_level_null_ist_deterministisch(self, msa_template, tmp_dir):
+        """noise_level=0: keine Prozess-/Messstreuung, nur Operator-Bias."""
+        out = os.path.join(tmp_dir, "MSA_filled0.xlsx")
+        fill_msa(msa_template, output_path=out, seed=42, noise_level=0)
+        arr = self._lese_repro_matrix(out)
+        # Jede Personen-Spalte muss konstant sein (nur konstanter Bias)
+        for c in range(arr.shape[1]):
+            assert np.std(arr[:, c]) < 1e-9

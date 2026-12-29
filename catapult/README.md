@@ -3,6 +3,12 @@
 Ein CLI-Tool, das ein realistisches Tisch-Katapult (Statapult) simuliert.
 Erzeugt Messdaten fuer DMAIC-Uebungen: DOE, MSA, Regelkarten und Prozessfaehigkeit.
 
+> **Abgrenzung:** Der Simulator ist ein eigenstaendiges Uebungswerkzeug mit
+> eigenen Faktoren (Abzugswinkel, Stoppwinkel, Gummiband-Position, ...).
+> Er bildet NICHT die realen Kurs-Katapulte ab -- deren Anforderungen und
+> Messvorschrift stehen im Projektsteckbrief, die Versuchsdurchfuehrung
+> laeuft ueber das DMAIC-Notebook.
+
 ## Installation
 
 ```bash
@@ -86,8 +92,11 @@ Fuehrt einen kompletten Versuchsplan aus einer CSV-Datei aus:
 statapult batch -i versuchsplan.csv -o ergebnisse.csv --seed 42
 ```
 
-Die CSV-Datei muss Spalten mit den Faktornamen enthalten.
-Fehlende Faktoren werden mit Defaults aufgefuellt.
+Die CSV-Datei kann Faktor-Keys ODER Notebook-Header enthalten
+("Abzugswinkel (Grad)", auch kodierte Spalten wie
+"Abzugswinkel (Grad)_coded" -- natuerliche Werte haben Vorrang).
+Fehlende Faktoren werden mit Defaults aufgefuellt; nicht zuordenbare
+Spalten erzeugen eine Warnung.
 
 Beispiel `versuchsplan.csv`:
 
@@ -98,16 +107,20 @@ abzugswinkel,stoppwinkel,gummiband_position,becherposition,pin_hoehe
 150,90,13,15,13
 ```
 
-### `msa` – MSA-Daten generieren
+### `msa` – MSA-Daten generieren (crossed, Gage-R&R-tauglich)
 
-Erzeugt Daten fuer Measurement System Analysis (Type-1 / Gage R&R):
+Erzeugt eine gekreuzte MSA-Studie: n Wuerfe (= Teile), jeder Wurf wird
+von ALLEN Operatoren unabhaengig gemessen. Ausgabe-Spalten:
+`Wurf_ID, Person, Messwert` -- direkt kompatibel zur
+Gage-R&R-Analyse des DMAIC-Notebooks (`helper.analysiere_gage_rr`).
 
 ```bash
-statapult msa --operators 3 --measurements-per-operator 10 \
-  --seed 42 -o msa_daten.csv
+statapult msa --operators 3 --wuerfe 10 --seed 42 -o msa_daten.csv
 ```
 
-Jeder Operator bekommt einen eigenen systematischen Mess-Bias.
+Jeder Operator bekommt einen eigenen systematischen Mess-Bias; die
+Wurf-zu-Wurf-Streuung stammt aus dem Prozessrauschen (Setup, Gummi,
+Release).
 
 ### `fill` – Excel-Vorlagen des Notebooks befuellen
 
@@ -205,7 +218,7 @@ Das Katapult kann ueber eine YAML-Datei angepasst werden (siehe `src/statapult/d
 statapult shoot --config mein_katapult.yaml --seed 42
 ```
 
-Anpassbar sind u.a. Federkonstante, Arm-Masse, Rauschparameter und Balltypen.
+Anpassbar sind u.a. Federkonstante, Arm-Masse, Kalibrierung (d_base) und Rauschparameter.
 
 ## Tests
 
@@ -215,15 +228,15 @@ pip install -e ".[dev]"
 python -m pytest tests/ -v
 ```
 
-115 Tests in 8 Modulen:
+125 Tests in 8 Modulen:
 
 | Modul | Tests | Prueft |
 |-------|-------|--------|
 | `test_physics.py` | 14 | Physik-Modell, Effektrichtungen, Distanzbereich |
 | `test_noise.py` | 10 | Rauschmodell, Operator-Bias, Drift |
-| `test_factors.py` | 10 | Faktor-Definitionen, Coding, helper.py-Format |
-| `test_simulator.py` | 12 | Orchestrator, Batch, Seed-Reproduzierbarkeit |
-| `test_cli.py` | 8 | CLI-Subcommands, Ausgabeformate |
+| `test_factors.py` | 13 | Faktor-Definitionen, Coding, helper.py-Format |
+| `test_simulator.py` | 16 | Orchestrator, Batch, Seed-Reproduzierbarkeit |
+| `test_cli.py` | 11 | CLI-Subcommands, Ausgabeformate |
 | `test_statistical_properties.py` | 8 | DOE/MSA/Cpk/Regelkarten-Eignung |
 | `test_integration.py` | 32 | DOE -> Modell -> Optimierung -> Konfirmation |
-| `test_excel_filler.py` | 18 | MSA/DoE/Konfirmation Excel-Roundtrip |
+| `test_excel_filler.py` | 21 | MSA/DoE/Konfirmation Excel-Roundtrip |

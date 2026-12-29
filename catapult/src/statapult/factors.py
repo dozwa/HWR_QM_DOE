@@ -135,12 +135,26 @@ def get_defaults() -> Dict[str, float]:
 def validate_settings(settings: Dict[str, float]) -> Dict[str, float]:
     """Prueft und begrenzt Settings auf gueltige Bereiche.
 
-    Fehlende Faktoren werden mit Defaults aufgefuellt.
+    Fehlende Faktoren werden mit Defaults aufgefuellt. Werte ausserhalb
+    des Faktorbereichs werden begrenzt UND als Warnung gemeldet --
+    stilles Clamping wuerde in Uebungen falsche Schlussfolgerungen
+    provozieren ("Ich habe 200 Grad simuliert").
     """
+    import warnings
+
     result = get_defaults()
     for key, value in settings.items():
         if key in ALL_FACTORS:
-            result[key] = ALL_FACTORS[key].clamp(value)
+            factor = ALL_FACTORS[key]
+            clamped = factor.clamp(value)
+            if clamped != value:
+                warnings.warn(
+                    f"{factor.name}={value} liegt ausserhalb des Bereichs "
+                    f"{factor.low}-{factor.high} {factor.einheit} -- "
+                    f"begrenzt auf {clamped}.",
+                    stacklevel=2,
+                )
+            result[key] = clamped
     return result
 
 

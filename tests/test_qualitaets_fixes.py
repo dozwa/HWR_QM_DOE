@@ -192,3 +192,39 @@ def test_kruemmung_erkannt_trotz_binaerem_faktor():
     assert modell._kruemmung is not None, (
         "Centerpoints wurden trotz binärem Faktor nicht erkannt")
     assert modell._kruemmung["signifikant"]
+
+
+# ─────────────────────────────────────────────────────────────
+# T-8: Prognose-Skala explizit (Regression Juli 2026)
+# ─────────────────────────────────────────────────────────────
+
+def test_prognose_originalwerte_kleiner_1_5_werden_korrekt_kodiert():
+    """Regression: Die Betrags-Heuristik las Originalwerte <= 1.5 (z.B.
+    Ballposition 1 cm bei Bereich 0-5 cm) als kodierte Werte. Mit
+    werte_sind_kodiert=False (Notebook-Widget-Pfad) muss immer aus
+    Originalwerten kodiert werden."""
+    rng = np.random.default_rng(11)
+    rows = [(a, b, c) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)] * 3
+    df = pd.DataFrame(rows, columns=["A_coded", "B_coded", "C_coded"])
+    df["Ergebnis (cm)"] = (200 + 40 * df["A_coded"] + 15 * df["B_coded"]
+                            + rng.normal(0, 2, len(df)))
+    # Faktor A wie "Ballposition": Originalbereich 0-5 cm
+    fak = [{"name": "A", "einheit": "cm", "low": 0.0, "high": 5.0,
+            "centerpoint_moeglich": True},
+           {"name": "B", "einheit": "u", "low": -1.0, "high": 1.0,
+            "centerpoint_moeglich": True},
+           {"name": "C", "einheit": "u", "low": -1.0, "high": 1.0,
+            "centerpoint_moeglich": True}]
+    modell = helper.fitte_modell(df, fak)
+
+    # Originalwert 1 cm bei Bereich 0-5 -> kodiert (1-2.5)/2.5 = -0.6
+    prog = helper.prognostiziere(modell, fak, {"A": 1.0, "B": 0.0, "C": 0.0},
+                                 werte_sind_kodiert=False)
+    assert prog["x_coded"][0] == pytest.approx(-0.6), (
+        f"Originalwert 1 cm falsch kodiert: {prog['x_coded'][0]}")
+
+    # Alte Heuristik haette 1.0 als kodiert +1 gelesen -> Vorhersage-Differenz
+    prog_kodiert = helper.prognostiziere(modell, fak, {"A": 1.0, "B": 0.0, "C": 0.0},
+                                         werte_sind_kodiert=True)
+    assert abs(prog["vorhersage"] - prog_kodiert["vorhersage"]) > 20, (
+        "Testaufbau: kodiert vs. original sollte deutlich differieren")

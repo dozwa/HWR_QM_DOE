@@ -39,8 +39,8 @@ _MEASURE_20_MSA_DURCHF_HRUNG = r"""### MSA-Durchführung
 
 #### Übung B: Reproduzierbarkeit
 1. Macht **10 Würfe** mit identischen Katapult-Einstellungen
-2. Nach jedem Wurf: **Auftreffpunkt sofort markieren** (Kreppband) und **erst dann** messen – **nicht** erst alle 10 werfen und danach gemeinsam messen!
-3. **Jede Person misst jeden Wurf unabhängig** und notiert ihren Wert **geheim auf einem eigenen Zettel** – noch nicht in die Excel-Tabelle!
+2. Nach jedem Wurf: **erste Bodenkontaktstelle sofort markieren** (Kreppband, gemäß Messvorschrift aus DEFINE) und **erst dann** messen – **nicht** erst alle 10 werfen und danach gemeinsam messen!
+3. **Jede Person misst jeden Wurf unabhängig** (vorderste Katapultkante bis Markierung) und notiert ihren Wert **geheim auf einem eigenen Zettel** – noch nicht in die Excel-Tabelle!
 4. **Keine Kommunikation** während der Messung – kein Vergleichen, kein "Hast du auch…?", kein Blick auf den Zettel der anderen.
 5. Markierung entfernen → nächster Wurf → wieder alle unabhängig messen und notieren.
 6. **Erst am Ende**, wenn alle 10 Würfe gemessen sind, werden die **geheim notierten Werte** gemeinsam in die Excel-Tabelle übertragen."""
@@ -290,7 +290,7 @@ def cells():
         colab_code("📥 MSA-Template herunterladen", _MEASURE_21_TITLE_MSA_TEMPLATE_HERUNTERLAD),
         md(_MEASURE_22_MSA_DATEN_HOCHLADEN),
         colab_code("⬆️ MSA-Daten hochladen und Type-1 auswerten", _MEASURE_23_TITLE_MSA_DATEN_HOCHLADEN_UND),
-        colab_code("📊 Gage R&R Analyse (ANOVA-Methode, AIAG-konform)", _MEASURE_24_TITLE_GAGE_R_R_ANALYSE_ANOVA_M),
+        colab_code("📊 Gage R&R Analyse (ANOVA-Methode, %GRR-Grenzwerte nach AIAG)", _MEASURE_24_TITLE_GAGE_R_R_ANALYSE_ANOVA_M),
         colab_code("📊 MSA-Visualisierungen", _MEASURE_25_TITLE_MSA_VISUALISIERUNGEN),
         md(_MEASURE_26_PROZESS_BASELINE),
         colab_code("📝 Baseline-Würfe eingeben (Weite in cm, 1 Nachkommastelle)", _MEASURE_27_TITLE_BASELINE_W_RFE_EINGEBEN),

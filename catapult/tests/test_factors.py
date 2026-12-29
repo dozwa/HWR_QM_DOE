@@ -71,8 +71,9 @@ class TestValidateSettings:
         for key in ALL_FACTORS:
             assert result[key] == defaults[key]
 
-    def test_clamps_out_of_range(self):
-        result = validate_settings({"abzugswinkel": 999})
+    def test_clamps_out_of_range_mit_warnung(self):
+        with pytest.warns(UserWarning, match="ausserhalb des Bereichs"):
+            result = validate_settings({"abzugswinkel": 999})
         assert result["abzugswinkel"] == ALL_FACTORS["abzugswinkel"].high
 
     def test_keeps_valid_values(self):

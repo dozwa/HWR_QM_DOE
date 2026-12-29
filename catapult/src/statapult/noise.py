@@ -67,6 +67,25 @@ class NoiseModel:
         """Nur Mess-Rauschen (fuer MSA-Simulation)."""
         return rng.normal(0, self.sigma_measurement)
 
+    def process_noise(self, rng: np.random.Generator) -> float:
+        """Nur Prozess-Rauschen: alle Quellen AUSSER der Messung.
+
+        Fuer MSA-Simulationen wichtig: Die physikalische Wurf-zu-Wurf-
+        Streuung (Setup, Gummiband, Release, Turbulenz) ist die
+        "Teil-Variation" -- die Messstreuung kommt erst beim Ablesen
+        durch die einzelnen Personen dazu.
+
+        Hinweis zur Setup-Streuung: sigma_setup wird bewusst pro Schuss
+        gezogen -- das entspricht dem Neueinstellen vor jedem Versuch
+        einer randomisierten DoE-Reihenfolge.
+        """
+        return (
+            rng.normal(0, self.sigma_setup)
+            + rng.normal(0, self.sigma_rubber)
+            + rng.normal(0, self.sigma_release)
+            + rng.normal(0, self.sigma_wind_turbulence)
+        )
+
     def apply_drift(self, shot_number: int) -> float:
         """Berechnet den Drift-Beitrag basierend auf der Schussnummer."""
         return self.drift_rate * shot_number

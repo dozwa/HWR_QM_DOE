@@ -13,6 +13,7 @@ import numpy as np
 
 from .config import CatapultConfig
 from .factors import ALL_FACTORS, validate_settings
+from .mapping import resolve_factor_columns, settings_from_row
 from .noise import NoiseModel
 from .physics import CatapultPhysics, LaunchResult, TrajectoryResult, simulate_shot
 
@@ -172,18 +173,13 @@ class Statapult:
         pd.DataFrame
             Kopie des Plans mit einer zusaetzlichen Ergebnis-Spalte.
         """
-        import pandas as pd
-
-        # Spalten-Mapping: Unterstuetzt sowohl Keys als auch formatierte Namen
-        col_map = _build_column_map(plan.columns)
+        # Spalten-Mapping: natuerliche Spalten haben Vorrang, kodierte
+        # Spalten werden als Fallback via Factor.natural() umgerechnet.
+        col_map = resolve_factor_columns(plan.columns)
 
         results = []
         for _, row in plan.iterrows():
-            settings = {}
-            for col in plan.columns:
-                mapped_key = col_map.get(col)
-                if mapped_key:
-                    settings[mapped_key] = float(row[col])
+            settings = settings_from_row(row.to_dict(), col_map)
             result = self.shoot(settings, noise_level=noise_level)
             results.append(result.wurfweite_cm)
 
@@ -199,23 +195,3 @@ class Statapult:
         self.config.noise.reset_operators()
 
 
-def _build_column_map(columns) -> Dict[str, str]:
-    """Baut ein Mapping von DataFrame-Spaltennamen auf Faktor-Keys."""
-    col_map = {}
-    for col in columns:
-        col_lower = str(col).lower().strip()
-        # Direkter Match
-        if col_lower in ALL_FACTORS:
-            col_map[col] = col_lower
-            continue
-        # Normalisierter Match (Bindestriche, Leerzeichen -> Unterstriche)
-        normalized = col_lower.replace("-", "_").replace(" ", "_")
-        if normalized in ALL_FACTORS:
-            col_map[col] = normalized
-            continue
-        # Match ueber Faktor-Name (z.B. "Abzugswinkel (Grad)")
-        for key, factor in ALL_FACTORS.items():
-            if factor.name.lower() in col_lower or key in col_lower:
-                col_map[col] = key
-                break
-    return col_map

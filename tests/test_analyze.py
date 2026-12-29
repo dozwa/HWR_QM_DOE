@@ -144,3 +144,43 @@ def test_effektive_faktoren_doe_ueberschreibt():
     assert len(eff) == 1
     assert eff[0]["name"] == "A"
     assert eff[0]["centerpoint_moeglich"] is False
+
+
+def test_pruning_terminiert_bei_geschuetztem_haupteffekt_plus_zweitem_ns_haupteffekt():
+    """Regression (Juli 2026): Die alte Schleife hing endlos, wenn der
+    schlechteste Term ein geschützter Haupteffekt war und der zweitschlechteste
+    ebenfalls ein Haupteffekt."""
+    import signal
+    import pandas as pd
+    from statsmodels.formula.api import ols
+
+    rng = np.random.default_rng(7)
+    n = 32
+    df = pd.DataFrame({
+        "A": rng.choice([-1.0, 1.0], size=n),
+        "B": rng.choice([-1.0, 1.0], size=n),
+        "C": rng.choice([-1.0, 1.0], size=n),
+    })
+    # Reine Interaktion: Haupteffekte A, B, C nicht signifikant,
+    # A:B hochsignifikant -> A und B geschützt, C nicht.
+    df["Y"] = 8.0 * df["A"] * df["B"] + rng.normal(0, 1.0, size=n)
+
+    modell = ols("Y ~ A + B + C + A:B", data=df).fit()
+    modell._daten = df
+    modell._faktor_namen = ["A", "B", "C"]
+
+    def _timeout(signum, frame):
+        raise TimeoutError("hierarchisches_pruning terminiert nicht (Endlosschleife)")
+
+    old_handler = signal.signal(signal.SIGALRM, _timeout)
+    signal.alarm(60)
+    try:
+        gepruned, log = helper.hierarchisches_pruning(modell)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old_handler)
+
+    terme = list(gepruned.params.index)
+    assert "A:B" in terme, f"signifikante Interaktion entfernt: {terme}"
+    assert "A" in terme and "B" in terme, f"geschützte Haupteffekte fehlen: {terme}"
+    assert "C" not in terme, f"nicht-signifikanter, ungeschützter Haupteffekt C blieb: {terme}"

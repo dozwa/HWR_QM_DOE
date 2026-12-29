@@ -95,3 +95,24 @@ def test_baseline_from_virtuelle_gruppe_hat_mehr_streuung_bei_streu():
     p_praez = vg.baue_measure(profile="praezision")
     p_streu = vg.baue_measure(profile="streu")
     assert p_streu.baseline_stats["std"] > p_praez.baseline_stats["std"]
+
+
+def test_grr_ohne_personenunterschied_meldet_im_mittel_keinen():
+    """Eine Messung je Person und Wurf: Der Messfehler darf nicht als Personeneinfluss zählen.
+
+    E[MS_Person] = σ²_Fehler + n·σ²_Person. Ohne den Abzug von MS_Rest lag die geschätzte Personenvarianz im Mittel
+    bei σ²_Fehler / n, hier also bei 0,1. Weil negative Schätzungen auf 0 gesetzt werden, bleibt ein kleiner Rest.
+    """
+    import numpy as np
+    import pandas as pd
+    rng = np.random.default_rng(3)
+    werte = []
+    for _ in range(150):
+        wuerfe = rng.normal(300, 5, 10)
+        daten = pd.DataFrame(
+            [(i, j, wuerfe[i] + rng.normal(0, 1.0)) for i in range(10) for j in range(3)],
+            columns=["Wurf_ID", "Person", "Messwert"],
+        )
+        werte.append(helper.analysiere_gage_rr(daten)["var_reproducibility"])
+    assert np.mean(werte) < 0.06
+    assert np.median(werte) == 0

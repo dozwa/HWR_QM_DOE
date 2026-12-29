@@ -112,8 +112,8 @@ _IMPROVE_62_PROGNOSETOOL = r"""### 🔮 Prognosetool
 
 Nutzt das Regressionsmodell, um für **beliebige Faktoreinstellungen** die Wurfweite vorherzusagen.
 
-- Tragt eure gewünschten Werte als **kodierte Werte** ein (−1 = niedrig, +1 = hoch, 0 = Mitte)
-- Oder als **Originalwerte** (z.B. Winkel in Grad) — die Kodierung erfolgt automatisch
+- Tragt eure gewünschten Werte in **Originaleinheiten** ein (z.B. Winkel in Grad)
+- Den zugehörigen **kodierten Wert** zeigt das Label neben dem Eingabefeld live an
 - Die Kodierungstabelle findet ihr in der Formel-Anzeige oben"""
 
 _IMPROVE_63_TITLE_PROGNOSETOOL_WURFWEITE_V = r"""import ipywidgets as _widgets
@@ -214,7 +214,8 @@ def _berechne_prognose(_btn):
         werte = {f['name']: float(t.value) for f, t in _faktor_inputs}
         ergebnis = helper.prognostiziere(
             projekt.modell, _faktoren_prognose, werte,
-            sigma_msa=_sigma_msa_prog
+            sigma_msa=_sigma_msa_prog,
+            werte_sind_kodiert=False,  # Widgets liefern Originalwerte
         )
         helper.zeige_prognose(
             ergebnis, _faktoren_prognose, werte,

@@ -106,3 +106,79 @@ class TestToDict:
         assert "wurfweite_cm" in d
         assert "settings" in d
         assert "physics" in d
+
+
+class TestBatchColumnMapping:
+    """Regression: Notebook-Plaene mit natuerlichen + kodierten Spalten (Juli 2026)."""
+
+    def _erwartete_weite(self, settings):
+        from statapult.physics import compute_distance
+        return compute_distance(settings)
+
+    def test_natuerliche_und_kodierte_spalten_keine_kollision(self):
+        """Kodierte Spalten duerfen die natuerlichen Werte nicht ueberschreiben."""
+        import pandas as pd
+
+        high = {"abzugswinkel": 170.0, "stoppwinkel": 110.0,
+                "gummiband_position": 18.0, "becherposition": 22.0,
+                "pin_hoehe": 18.0}
+        low = {"abzugswinkel": 130.0, "stoppwinkel": 70.0,
+               "gummiband_position": 8.0, "becherposition": 8.0,
+               "pin_hoehe": 8.0}
+        plan = pd.DataFrame({
+            "Abzugswinkel (Grad)": [170.0, 130.0],
+            "Stoppwinkel (Grad)": [110.0, 70.0],
+            "Gummiband-Position (cm)": [18.0, 8.0],
+            "Becherposition (cm)": [22.0, 8.0],
+            "Pin-Hoehe (cm)": [18.0, 8.0],
+            "Abzugswinkel (Grad)_coded": [1.0, -1.0],
+            "Stoppwinkel (Grad)_coded": [1.0, -1.0],
+            "Gummiband-Position (cm)_coded": [1.0, -1.0],
+            "Becherposition (cm)_coded": [1.0, -1.0],
+            "Pin-Hoehe (cm)_coded": [1.0, -1.0],
+        })
+        s = Statapult(seed=1)
+        out = s.batch(plan, noise_level=0)
+        assert out["Ergebnis"].iloc[0] == pytest.approx(self._erwartete_weite(high), abs=0.1)
+        assert out["Ergebnis"].iloc[1] == pytest.approx(self._erwartete_weite(low), abs=0.1)
+
+    def test_nur_kodierte_spalten_werden_umgerechnet(self):
+        import pandas as pd
+
+        plan = pd.DataFrame({
+            "Abzugswinkel (kodiert)": [1.0, -1.0, 0.0],
+            "Stoppwinkel (kodiert)": [1.0, -1.0, 0.0],
+        })
+        s = Statapult(seed=1)
+        out = s.batch(plan, noise_level=0)
+        erwartet_high = self._erwartete_weite({"abzugswinkel": 170, "stoppwinkel": 110})
+        erwartet_low = self._erwartete_weite({"abzugswinkel": 130, "stoppwinkel": 70})
+        erwartet_cp = self._erwartete_weite({"abzugswinkel": 150, "stoppwinkel": 90})
+        assert out["Ergebnis"].iloc[0] == pytest.approx(erwartet_high, abs=0.1)
+        assert out["Ergebnis"].iloc[1] == pytest.approx(erwartet_low, abs=0.1)
+        assert out["Ergebnis"].iloc[2] == pytest.approx(erwartet_cp, abs=0.1)
+
+    def test_warnung_bei_unbekannter_spalte(self):
+        import pandas as pd
+
+        plan = pd.DataFrame({
+            "abzugswinkel": [150.0],
+            "Voellig Unbekannt (xyz)": [1.0],
+        })
+        s = Statapult(seed=1)
+        with pytest.warns(UserWarning, match="ohne Faktor-Zuordnung"):
+            s.batch(plan, noise_level=0)
+
+    def test_kein_substring_fehlmatch(self):
+        """'Winkelhalbierende (Grad)' darf NICHT auf abzugswinkel/stoppwinkel mappen."""
+        import pandas as pd
+
+        plan = pd.DataFrame({
+            "Winkelhalbierende (Grad)": [999.0],
+            "abzugswinkel": [170.0],
+        })
+        s = Statapult(seed=1)
+        with pytest.warns(UserWarning):
+            out = s.batch(plan, noise_level=0)
+        erwartet = self._erwartete_weite({"abzugswinkel": 170})
+        assert out["Ergebnis"].iloc[0] == pytest.approx(erwartet, abs=0.1)

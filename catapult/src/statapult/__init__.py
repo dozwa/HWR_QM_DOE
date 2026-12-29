@@ -15,7 +15,7 @@ Beispiel::
     print(f"Wurfweite: {result.wurfweite_cm:.1f} cm")
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from .simulator import Statapult, ShotResult
 from .config import CatapultConfig

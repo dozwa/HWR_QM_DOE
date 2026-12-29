@@ -29,7 +29,7 @@ scripts/notebook_builder/      # Phasen-Module (intro, define, measure, analyze,
 
 ### 2. MEASURE
 - **MSA Type-1:** Bias und Repeatability je messende Person
-- **Gage R&R (ANOVA, AIAG-konform):** Varianzzerlegung in Repeatability, Reproducibility und Interaktion; %GRR-Bewertung
+- **Gage R&R (ANOVA-Methode, %GRR-Grenzwerte nach AIAG):** pragmatisch vereinfachtes Setup; Varianzzerlegung in Repeatability und Reproducibility, %GRR-Bewertung
 - **Baseline:** 10–15 Würfe mit der in DEFINE festgelegten initialen Einstellung; Histogramm, Normalverteilungskurve und Shapiro-Wilk-Test
 - Excel-Template-Generierung für die Datenerfassung
 

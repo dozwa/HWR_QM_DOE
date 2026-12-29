@@ -60,12 +60,17 @@ def build_parser() -> argparse.ArgumentParser:
     batch_p.add_argument("--config", type=str, default=None, help="YAML-Konfigurationsdatei")
 
     # --- msa ---
-    msa_p = subparsers.add_parser("msa", help="MSA-Daten generieren")
+    msa_p = subparsers.add_parser(
+        "msa",
+        help="MSA-Daten generieren (crossed: jeder Wurf wird von allen "
+             "Operatoren gemessen -- Gage-R&R-tauglich)",
+    )
     _add_factor_args(msa_p)
     msa_p.add_argument("--operators", type=int, default=3, help="Anzahl Operatoren")
     msa_p.add_argument(
-        "--measurements-per-operator", type=int, default=10,
-        help="Messungen pro Operator",
+        "--wuerfe", "--measurements-per-operator", type=int, default=10,
+        dest="wuerfe",
+        help="Anzahl Wuerfe (= Teile); jeder wird von allen Operatoren gemessen",
     )
     msa_p.add_argument("-o", "--output", default=None, help="Ausgabe-CSV")
     msa_p.add_argument("--seed", type=int, default=None, help="Zufalls-Seed")
@@ -166,17 +171,30 @@ def cmd_shoot(args: argparse.Namespace) -> None:
 
 
 def cmd_batch(args: argparse.Namespace) -> None:
+    from .mapping import resolve_factor_columns, settings_from_row
+
     config = _load_config(args)
     katapult = Statapult(config=config, seed=args.seed)
 
     rows = read_csv(args.input)
+    if not rows:
+        print("Fehler: Eingabe-CSV ist leer.", file=sys.stderr)
+        sys.exit(1)
+
+    # Spalten-Mapping wie in Statapult.batch(): unterstuetzt Faktor-Keys
+    # UND Notebook-Header ("Abzugswinkel (Grad)", kodierte Spalten).
+    col_map = resolve_factor_columns(rows[0].keys())
+    if not col_map:
+        print(
+            "Fehler: Keine Faktor-Spalten erkannt. Erwartet werden Keys "
+            "(z.B. 'abzugswinkel') oder Notebook-Header (z.B. 'Abzugswinkel (Grad)').",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     results = []
     for i, row_settings in enumerate(rows, 1):
-        # Konvertiere alle Werte zu float wo moeglich
-        settings = {}
-        for k, v in row_settings.items():
-            if isinstance(v, (int, float)):
-                settings[k] = float(v)
+        settings = settings_from_row(row_settings, col_map)
         result = katapult.shoot(settings, noise_level=args.noise_level)
         row_out = dict(row_settings)
         row_out["Ergebnis"] = round(result.wurfweite_cm, 1)
@@ -191,26 +209,36 @@ def cmd_batch(args: argparse.Namespace) -> None:
 
 
 def cmd_msa(args: argparse.Namespace) -> None:
+    """Erzeugt crossed MSA-Daten: jeder Wurf (= Teil) wird von ALLEN
+    Operatoren unabhaengig gemessen. Nur so lassen sich Wiederholbarkeit
+    und Vergleichbarkeit in einer Gage-R&R-Analyse trennen."""
+    from .physics import compute_distance
+    from .factors import validate_settings as _validate
+
     config = _load_config(args)
     katapult = Statapult(config=config, seed=args.seed)
-    settings = _get_settings(args)
+    settings = _validate(_get_settings(args))
+    noise_model = katapult.config.noise
+    true_distance = compute_distance(settings, katapult.config.physics)
 
     rows = []
-    for op in range(1, args.operators + 1):
-        operator_id = f"Operator_{op}"
-        for m in range(1, args.measurements_per_operator + 1):
-            result = katapult.shoot(
-                settings, noise_level=1.0, operator_id=operator_id
-            )
+    for wurf in range(1, args.wuerfe + 1):
+        # Physikalische Wurf-zu-Wurf-Streuung = Teil-Variation
+        basis = true_distance + noise_model.process_noise(katapult.rng)
+        for op in range(1, args.operators + 1):
+            operator_id = f"Operator_{op}"
+            bias = noise_model.get_operator_bias(operator_id, katapult.rng)
+            messwert = basis + bias + noise_model.measurement_noise(katapult.rng)
             rows.append({
-                "Operator": operator_id,
-                "Messung": m,
-                "Wurfweite_cm": round(result.wurfweite_cm, 1),
+                "Wurf_ID": wurf,
+                "Person": operator_id,
+                "Messwert": round(messwert, 1),
             })
 
     if args.output:
         write_csv(rows, args.output)
-        print(f"MSA-Daten gespeichert: {args.output} ({len(rows)} Messungen)")
+        print(f"MSA-Daten gespeichert: {args.output} "
+              f"({args.wuerfe} Wuerfe x {args.operators} Operatoren)")
     else:
         print(write_csv(rows))
 

@@ -63,6 +63,8 @@ def fill_msa(
     if referenzwert is None:
         referenzwert = round(true_distance, 1)
 
+    noise_model = katapult.config.noise
+
     # --- Sheet: Type-1 ---
     ws_t1 = wb["Type-1"]
     header_row, num_personen = _find_msa_data_section(ws_t1, "Messung-Nr.")
@@ -75,12 +77,13 @@ def fill_msa(
             # Fuer jede Person eine Messung simulieren
             for p in range(num_personen):
                 operator_id = f"Person {p + 1}"
-                # Type-1: alle messen denselben Punkt -> nur Messrauschen
-                measurement = referenzwert + katapult.config.noise.measurement_noise(katapult.rng)
-                if operator_id not in katapult.config.noise._operator_biases:
-                    katapult.config.noise.get_operator_bias(operator_id, katapult.rng)
-                bias = katapult.config.noise._operator_biases[operator_id]
-                measurement += bias
+                # Type-1: alle messen denselben Punkt -> Bias + Messrauschen
+                bias = noise_model.get_operator_bias(operator_id, katapult.rng)
+                measurement = (
+                    referenzwert
+                    + bias
+                    + noise_model.measurement_noise(katapult.rng) * noise_level
+                )
                 ws_t1.cell(row=row, column=3 + p, value=round(measurement, 1))
             row += 1
 
@@ -91,14 +94,20 @@ def fill_msa(
         data_row = header_row + 1
         row = data_row
         while ws_repr.cell(row=row, column=1).value is not None:
-            # Pro Wurf: einmal schiessen -> wahre Distanz als Basis
-            shot = katapult.shoot(settings, noise_level=noise_level)
-            true_val = shot.true_distance_cm
+            # Pro Wurf: deterministische Weite + PHYSIKALISCHE Wurf-zu-Wurf-
+            # Streuung (Setup, Gummi, Release) als Basis. Die Messstreuung
+            # kommt erst beim Ablesen der einzelnen Personen dazu -- sonst
+            # waere die Teil-Variation null und %GRR liefe zwangslaeufig
+            # gegen 100 %.
+            true_val = (
+                true_distance
+                + noise_model.process_noise(katapult.rng) * noise_level
+            )
             for p in range(num_personen):
                 operator_id = f"Person {p + 1}"
                 # Jede Person misst mit eigenem Bias + Messrauschen
-                bias = katapult.config.noise.get_operator_bias(operator_id, katapult.rng)
-                noise = katapult.config.noise.measurement_noise(katapult.rng)
+                bias = noise_model.get_operator_bias(operator_id, katapult.rng)
+                noise = noise_model.measurement_noise(katapult.rng) * noise_level
                 measurement = true_val + bias + noise
                 ws_repr.cell(row=row, column=2 + p, value=round(measurement, 1))
             row += 1
@@ -150,40 +159,31 @@ def fill_doe(
         headers.append(ws.cell(row=1, column=col).value)
         col += 1
 
-    # Ergebnis-Spalte finden (letzte Spalte, enthaelt "Ergebnis" oder "Weite")
-    result_col = len(headers)
-    for i, h in enumerate(headers):
-        if h and ("ergebnis" in str(h).lower() or "weite" in str(h).lower()):
-            result_col = i + 1
+    # Faktor-Spalten via gemeinsames Mapping (exaktes Matching, natuerliche
+    # Spalten vor kodierten, Warnungen fuer unbekannte Spalten)
+    from .mapping import resolve_factor_columns
 
-    # Faktor-Spalten identifizieren
-    # Prioritaet 1: Original-Werte "Name (Einheit)" (nicht "kodiert")
-    # Prioritaet 2: Kodierte Werte "Name (kodiert)" -> werden umgerechnet
+    header_map = resolve_factor_columns([str(h) for h in headers if h is not None])
     factor_cols = {}       # key -> (col_index, is_coded)
-    coded_cols = {}        # key -> col_index (kodierte Spalten als Fallback)
-
+    factor_col_indices = set()
     for i, h in enumerate(headers):
         if h is None:
             continue
-        h_str = str(h)
-        if "(" not in h_str or ")" not in h_str:
+        mapped = header_map.get(str(h))
+        if mapped:
+            key, is_coded = mapped
+            factor_cols[key] = (i + 1, is_coded)
+            factor_col_indices.add(i + 1)
+
+    # Ergebnis-Spalte finden: bevorzugt "Ergebnis"/"Wurfweite", nie eine
+    # bereits als Faktor erkannte Spalte; Fallback: letzte Spalte
+    result_col = len(headers)
+    for i, h in enumerate(headers):
+        if h is None or (i + 1) in factor_col_indices:
             continue
-
-        name_part = h_str.split("(")[0].strip()
-        is_coded = "kodiert" in h_str.lower() or "coded" in h_str.lower()
-
-        for key, factor in ALL_FACTORS.items():
-            if factor.name.lower() in name_part.lower() or key in name_part.lower().replace("-", "_").replace(" ", "_"):
-                if is_coded:
-                    coded_cols[key] = i + 1
-                else:
-                    factor_cols[key] = (i + 1, False)
-                break
-
-    # Fallback: Wenn kein Original-Wert vorhanden, kodierte Spalte nutzen
-    for key, col_idx in coded_cols.items():
-        if key not in factor_cols:
-            factor_cols[key] = (col_idx, True)
+        h_lower = str(h).lower()
+        if "ergebnis" in h_lower or "wurfweite" in h_lower or "weite" in h_lower:
+            result_col = i + 1
 
     # Datenzeilen verarbeiten
     row = 2
@@ -310,9 +310,10 @@ def _read_konfirmation_settings(ws) -> Dict[str, float]:
                 value = float(val_str)
             except ValueError:
                 continue
-            # Auf Simulator-Key mappen
-            for key, factor in ALL_FACTORS.items():
-                if factor.name.lower() in name.lower() or key in name.lower().replace("-", "_").replace(" ", "_"):
-                    settings[key] = value
-                    break
+            # Auf Simulator-Key mappen (exakt, kein Substring)
+            from .mapping import _match_factor
+
+            key = _match_factor(name.split("(")[0].strip())
+            if key is not None:
+                settings[key] = value
     return settings

@@ -95,8 +95,6 @@ class CatapultPhysics:
     efficiency: float = 0.78
     rest_angle_deg: float = 110.0
     gravity: float = 9.81
-    air_density: float = 1.225
-    drag_coefficient: float = 0.47
     d_base: float = D_BASE
     main_effects: Dict[str, float] = None
     quadratic_effects: Dict[str, float] = None

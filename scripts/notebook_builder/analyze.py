@@ -167,8 +167,8 @@ Jetzt geht es los! Führt die Versuche in der **randomisierten Reihenfolge** aus
 **Pro Versuch (~2 Min):**
 1. Faktoren laut Plan einstellen
 2. Wurf durchführen
-3. Auftreffpunkt markieren
-4. Wurfweite messen
+3. Erste Bodenkontaktstelle markieren
+4. Wurfweite nach der Messvorschrift (DEFINE) messen
 5. Ergebnis ins Excel eintragen
 6. → Nächster Versuch
 

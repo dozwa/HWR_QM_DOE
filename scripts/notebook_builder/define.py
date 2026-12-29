@@ -99,11 +99,23 @@ for f in projekt.faktoren:
 helper.speichere_fortschritt(projekt)
 """
 
+_DEFINE_MESSVORSCHRIFT = r"""## Messvorschrift (verbindlich für alle Würfe)
+
+**Wurfweite** = horizontale Distanz vom Abschusspunkt (vorderste Kante des Katapults) bis zur **ersten Bodenkontaktstelle** des Balls. Die **Streuung** wird als Spannweite (größte minus kleinste Weite) über 3 Würfe bei unveränderter Einstellung gemessen. Diese Definition gilt identisch für die PM-Abnahme und alle QM-Versuche.
+
+So messt ihr in der Praxis:
+
+1. Erste Bodenkontaktstelle **sofort markieren** (Kreppband) – nicht den Liegepunkt nach dem Ausrollen!
+2. Mit dem Maßband von der vordersten Katapultkante bis zur Markierung messen, Wert notieren, dann erst die Markierung entfernen.
+3. Bei unveränderter Einstellung gilt die Anforderung aus dem Projektsteckbrief: Spannweite über 3 Würfe **kleiner/gleich 50 cm** (sonst zuerst die Reproduzierbarkeit des Katapults verbessern).
+
+> 📋 Quelle: Projektsteckbrief Katapult, Abschnitt „Messvorschrift Wurfweite". Diese Zelle ist die fachliche Referenz – alle Messungen in diesem Notebook (Vermessung, MSA, Baseline, DoE, Konfirmation) folgen ihr."""
+
 _DEFINE_06C_VERMESSUNG_INTRO = r"""## Schritt 2 – Katapult vermessen
 
 Ermittelt die **Reichweiten-Spanne** eures Katapults:
 
-1. Stellt alle Faktoren so ein, dass ihr die **kürzeste** Wurfweite erwartet. Werft 3× und tragt die Werte unten ein.
+1. Stellt alle Faktoren so ein, dass ihr die **kürzeste** Wurfweite erwartet. Werft 3× (Messung nach der Messvorschrift oben) und tragt die Werte unten ein.
 2. Stellt alle Faktoren so ein, dass ihr die **längste** Wurfweite erwartet. Werft 3× und tragt ein.
 3. Die tatsächlich eingestellten Werte pro Faktor werden ebenfalls dokumentiert – vorbelegt sind Low (Min) bzw. High (Max) eurer Faktordefinition.
 
@@ -271,11 +283,12 @@ Die Projektcharter dokumentiert euer Qualitätsverbesserungsprojekt. Sie ist das
 > 📋 **Für den Bericht:** Die Projektcharter gehört vollständig in euren Bericht!"""
 
 _DEFINE_13_TITLE_PROJEKTCHARTER_AUSF_LLEN = r"""problemstellung = "z.B. Katapult trifft die Zielweite nicht reproduzierbar" #@param {type:"string"}
-projektziel = "z.B. Wurfweite 450 cm ± 15 cm mit Cpk > 1.0" #@param {type:"string"}
+projektziel = "z.B. Wurfweite 300 cm ± 15 cm mit Cpk > 1.0" #@param {type:"string"}
 scope = "z.B. Optimierung der Faktoreinstellungen, nicht der Konstruktion" #@param {type:"string"}
 projektleiter = "" #@param {type:"string"}
 protokollant = "" #@param {type:"string"}
 versuchsdurchfuehrende = "" #@param {type:"string"}
+datum = "" #@param {type:"string"}
 
 projekt.charter = {
     "Gruppenname": projekt.gruppenname,
@@ -286,7 +299,7 @@ projekt.charter = {
     "Projektleiter/in": projektleiter,
     "Protokollant/in": protokollant,
     "Versuchsdurchführende": versuchsdurchfuehrende,
-    "Datum": "23.04.2026",
+    "Datum": datum,
 }
 
 display(HTML(helper.formatiere_charter(projekt)))
@@ -324,6 +337,7 @@ def cells():
         md(_DEFINE_06A_FAKTOREN_INTRO),
         *[factor_def_cell(**kw) for kw in FACTOR_DEFAULTS],
         colab_code("📋 Faktoren übernehmen", _DEFINE_06B_FAKTOREN_UEBERNEHMEN),
+        md(_DEFINE_MESSVORSCHRIFT),
         md(_DEFINE_06C_VERMESSUNG_INTRO),
         colab_code("🎯 Min-Konfiguration eintragen", _DEFINE_06D_VERMESSUNG_MIN),
         colab_code("🎯 Max-Konfiguration eintragen", _DEFINE_06E_VERMESSUNG_MAX),

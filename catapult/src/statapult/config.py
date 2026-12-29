@@ -13,19 +13,9 @@ from typing import Any, Dict, Optional
 import yaml
 
 from .noise import NoiseModel
-from .physics import CatapultPhysics
+from .physics import CatapultPhysics, D_BASE
 
 _DEFAULTS_PATH = Path(__file__).parent / "defaults.yaml"
-
-
-@dataclass
-class BallType:
-    """Konfiguration fuer einen Balltyp."""
-
-    name: str
-    mass_g: float
-    radius_cm: float
-    drag_coefficient: float
 
 
 @dataclass
@@ -34,7 +24,6 @@ class CatapultConfig:
 
     physics: CatapultPhysics = field(default_factory=CatapultPhysics)
     noise: NoiseModel = field(default_factory=NoiseModel)
-    ball_types: Dict[str, BallType] = field(default_factory=dict)
 
     @classmethod
     def default(cls) -> CatapultConfig:
@@ -58,9 +47,9 @@ class CatapultConfig:
         cat = data.get("catapult", {})
         phys_data = data.get("physics", {})
         noise_data = data.get("noise", {})
-        ball_data = data.get("ball_types", {})
 
-        # Kalibrierungskoeffizienten aus YAML laden (falls vorhanden)
+        # Kalibrierung aus YAML laden; Fallback ist die eingebaute
+        # Kalibrierung aus physics.py (nicht hart kodieren!)
         calib_data = data.get("calibration", {})
 
         physics = CatapultPhysics(
@@ -70,9 +59,7 @@ class CatapultConfig:
             efficiency=cat.get("efficiency", 0.78),
             rest_angle_deg=cat.get("rest_angle_deg", 110.0),
             gravity=phys_data.get("gravity", 9.81),
-            air_density=phys_data.get("air_density", 1.225),
-            drag_coefficient=phys_data.get("drag_coefficient", 0.47),
-            d_base=calib_data.get("d_base", 340.0),
+            d_base=calib_data.get("d_base", D_BASE),
         )
 
         noise = NoiseModel(
@@ -85,17 +72,7 @@ class CatapultConfig:
             drift_rate=noise_data.get("drift_rate", 0.0),
         )
 
-        ball_types = {}
-        for name, bt in ball_data.items():
-            ball_types[name] = BallType(
-                name=name,
-                mass_g=bt["mass_g"],
-                radius_cm=bt["radius_cm"],
-                drag_coefficient=bt["drag_coefficient"],
-            )
-
         return cls(
             physics=physics,
             noise=noise,
-            ball_types=ball_types,
         )

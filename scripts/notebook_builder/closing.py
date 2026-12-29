@@ -99,7 +99,7 @@ Ihr habt heute den **kompletten DMAIC-Zyklus** durchlaufen:
 | **Control** | Prozessfähigkeit bewertet |
 
 ## Nächste Schritte
-- **Bericht einreichen bis 30. April 2026**
+- **Bericht einreichen** – Frist und Formalia stehen im Projektsteckbrief
 - Grundlage ist die **ZIP-Datei aus der Zelle oben** (Plots als PNG, Daten als CSV, Zusammenfassung)
 - Nicht nur Ergebnisse zeigen – **erklären, was sie bedeuten!**
 
